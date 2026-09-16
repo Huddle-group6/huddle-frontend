@@ -297,7 +297,9 @@ function ProfileMenu({
             </span>
             <span>
               <strong>{user?.name ?? "Huddle user"}</strong>
-              <small><i /> Online</small>
+              <small>
+                <i /> Online
+              </small>
             </span>
             <ChevronDown size={16} />
           </>
@@ -309,7 +311,11 @@ function ProfileMenu({
             <strong>{user?.name ?? "Huddle user"}</strong>
             <span>{user?.email ?? "Signed in"}</span>
           </div>
-          <button type="button" role="menuitem" onClick={() => navigate("/settings")}>
+          <button
+            type="button"
+            role="menuitem"
+            onClick={() => navigate("/settings")}
+          >
             <Settings size={16} /> Settings
           </button>
           <button
@@ -349,7 +355,10 @@ function HuddleHome({
       .listWorkspaces()
       .then(setWorkspaces)
       .catch(() => setWorkspaces([]));
-    huddleApi.getProfile().then(setUser).catch(() => undefined);
+    huddleApi
+      .getProfile()
+      .then(setUser)
+      .catch(() => undefined);
   }, []);
 
   async function enterWorkspace(event: FormEvent) {
@@ -361,11 +370,25 @@ function HuddleHome({
         const workspace = await huddleApi.createWorkspace(workspaceName);
         openWorkspace(workspace.id);
       } else {
-        const workspaceId = Number(workspaceCode);
-        if (!Number.isInteger(workspaceId) || workspaceId < 1) {
-          throw new Error("Enter a valid numeric workspace ID.");
+        const inviteId = workspaceCode.trim();
+        if (!inviteId) {
+          throw new Error("Enter a valid invite ID.");
         }
-        await huddleApi.joinWorkspace(workspaceId);
+        const result = await huddleApi.joinWorkspace(inviteId);
+        const refreshedWorkspaces = await huddleApi.listWorkspaces();
+        setWorkspaces(refreshedWorkspaces);
+        const workspaceId =
+          result.workspace?.id ??
+          result.workspaceId ??
+          result.membership?.workspaceId ??
+          refreshedWorkspaces.find(
+            (workspace) => workspace.inviteId === inviteId,
+          )?.id;
+        if (!workspaceId) {
+          throw new Error(
+            "Workspace joined, but its details could not be loaded. Please refresh.",
+          );
+        }
         openWorkspace(workspaceId);
       }
     } catch (cause) {
@@ -455,7 +478,7 @@ function HuddleHome({
             <p>
               {modal === "create"
                 ? "Give your team a home. You can invite teammates right after."
-                : "Enter the workspace ID your teammate shared with you."}
+                : "Enter the invite ID your teammate shared with you."}
             </p>
             {error && (
               <div className="error-banner" role="alert">
@@ -476,19 +499,20 @@ function HuddleHome({
                   />
                 </label>
                 <small className="modal-hint">
-                  Huddle will create a shareable workspace ID for your team.
+                  Huddle will create a shareable invite ID for your team.
                 </small>
               </>
             ) : (
               <label>
-                <span>Workspace ID</span>
+                <span>Invite ID</span>
                 <input
                   required
                   autoFocus
                   value={workspaceCode}
                   onChange={(event) => setWorkspaceCode(event.target.value)}
-                  placeholder="e.g. 12"
-                  inputMode="numeric"
+                  placeholder="e.g. HDL-7K9P-Q2MX"
+                  autoCapitalize="characters"
+                  autoComplete="off"
                 />
               </label>
             )}
@@ -575,7 +599,9 @@ function Workspace() {
   const [draft, setDraft] = useState("");
   const [mobileOpen, setMobileOpen] = useState(false);
   const [messages, setMessages] = useState<Message[]>([]);
-  const [channelState, setChannelState] = useState<"loading" | "ready" | "error">("loading");
+  const [channelState, setChannelState] = useState<
+    "loading" | "ready" | "error"
+  >("loading");
   const [sending, setSending] = useState(false);
   const [channelModal, setChannelModal] = useState(false);
   const [channelName, setChannelName] = useState("");
@@ -589,7 +615,10 @@ function Workspace() {
     [channels, routeChannelId],
   );
   const visibleMessages = useMemo(
-    () => channel ? messages.filter((message) => message.channelId === channel.id) : [],
+    () =>
+      channel
+        ? messages.filter((message) => message.channelId === channel.id)
+        : [],
     [messages, channel],
   );
 
@@ -598,17 +627,32 @@ function Workspace() {
       navigate("/workspaces", { replace: true });
       return;
     }
-    Promise.all([huddleApi.listWorkspaces(), huddleApi.listChannels(workspaceId)])
+    Promise.all([
+      huddleApi.listWorkspaces(),
+      huddleApi.listChannels(workspaceId),
+    ])
       .then(([workspaces, items]) => {
-        setWorkspace(workspaces.find((item) => item.id === workspaceId) ?? null);
+        setWorkspace(
+          workspaces.find((item) => item.id === workspaceId) ?? null,
+        );
         setChannels(items);
-        if (!Number.isInteger(routeChannelId) || !items.some((item) => item.id === routeChannelId)) {
-          const first = items.find((item) => item.name === "general") ?? items[0];
-          if (first) navigate(`/workspaces/${workspaceId}/channels/${first.id}`, { replace: true });
+        if (
+          !Number.isInteger(routeChannelId) ||
+          !items.some((item) => item.id === routeChannelId)
+        ) {
+          const first =
+            items.find((item) => item.name === "general") ?? items[0];
+          if (first)
+            navigate(`/workspaces/${workspaceId}/channels/${first.id}`, {
+              replace: true,
+            });
         }
       })
       .catch(() => setChannelState("error"));
-    huddleApi.getProfile().then(setUser).catch(() => undefined);
+    huddleApi
+      .getProfile()
+      .then(setUser)
+      .catch(() => undefined);
   }, [workspaceId]);
 
   async function loadChannel() {
@@ -634,7 +678,9 @@ function Workspace() {
     if (!channel) return;
     return huddleApi.subscribeToMessages(channel.id, (message) => {
       setMessages((current) => {
-        const existingIndex = current.findIndex((item) => item.id === message.id);
+        const existingIndex = current.findIndex(
+          (item) => item.id === message.id,
+        );
         if (existingIndex === -1) return [...current, message];
         const next = [...current];
         next[existingIndex] = message;
@@ -650,7 +696,9 @@ function Workspace() {
       setMobileOpen(false);
     } catch (cause) {
       setChannelState("error");
-      setModalError(cause instanceof Error ? cause.message : "Unable to open channel.");
+      setModalError(
+        cause instanceof Error ? cause.message : "Unable to open channel.",
+      );
     }
   }
 
@@ -659,21 +707,28 @@ function Workspace() {
     setCreatingChannel(true);
     setModalError("");
     try {
-      const created = await huddleApi.createChannel(workspaceId, channelName, channelDescription);
+      const created = await huddleApi.createChannel(
+        workspaceId,
+        channelName,
+        channelDescription,
+      );
       setChannels((current) => [...current, created]);
       setChannelModal(false);
       setChannelName("");
       setChannelDescription("");
       navigate(`/workspaces/${workspaceId}/channels/${created.id}`);
     } catch (cause) {
-      setModalError(cause instanceof Error ? cause.message : "Unable to create channel.");
+      setModalError(
+        cause instanceof Error ? cause.message : "Unable to create channel.",
+      );
     } finally {
       setCreatingChannel(false);
     }
   }
 
-  async function copyWorkspaceId() {
-    await navigator.clipboard.writeText(String(workspaceId));
+  async function copyInviteId() {
+    if (!workspace?.inviteId) return;
+    await navigator.clipboard.writeText(workspace.inviteId);
     setCopied(true);
     window.setTimeout(() => setCopied(false), 1800);
   }
@@ -684,7 +739,11 @@ function Workspace() {
     setSending(true);
     try {
       const message = await huddleApi.sendMessage(channel.id, draft.trim());
-      setMessages((current) => current.some((item) => item.id === message.id) ? current : [...current, message]);
+      setMessages((current) =>
+        current.some((item) => item.id === message.id)
+          ? current
+          : [...current, message],
+      );
       setDraft("");
     } finally {
       setSending(false);
@@ -693,25 +752,50 @@ function Workspace() {
 
   return (
     <main className="workspace">
-      <button className="mobile-menu" onClick={() => setMobileOpen(!mobileOpen)} aria-label="Toggle channels">
+      <button
+        className="mobile-menu"
+        onClick={() => setMobileOpen(!mobileOpen)}
+        aria-label="Toggle channels"
+      >
         {mobileOpen ? <X /> : <Menu />}
       </button>
       <aside className={`sidebar ${mobileOpen ? "open" : ""}`}>
         <div className="workspace-name">
-          <button className="back-to-huddles" onClick={() => navigate("/workspaces")} aria-label="Back to huddles">
+          <button
+            className="back-to-huddles"
+            onClick={() => navigate("/workspaces")}
+            aria-label="Back to huddles"
+          >
             <ArrowLeft size={18} />
           </button>
           <strong>{workspace?.name ?? "Workspace"}</strong>
-          <button onClick={() => setChannelModal(true)} aria-label="Add channel"><Plus size={20} /></button>
+          <button
+            onClick={() => setChannelModal(true)}
+            aria-label="Add channel"
+          >
+            <Plus size={20} />
+          </button>
         </div>
-        <button className="workspace-id" type="button" onClick={copyWorkspaceId} title="Copy workspace ID">
-          <span>Workspace ID: <strong>{workspaceId}</strong></span>
+        <button
+          className="workspace-id"
+          type="button"
+          onClick={copyInviteId}
+          title="Copy invite ID"
+          disabled={!workspace?.inviteId}
+        >
+          <span>
+            Invite ID: <strong>{workspace?.inviteId ?? "Loading…"}</strong>
+          </span>
           {copied ? <small>Copied!</small> : <Copy size={14} />}
         </button>
         <p className="section-label">CHANNELS</p>
         <nav>
           {channels.map((item) => (
-            <button key={item.id} className={channel?.id === item.id ? "active" : ""} onClick={() => void selectChannel(item)}>
+            <button
+              key={item.id}
+              className={channel?.id === item.id ? "active" : ""}
+              onClick={() => void selectChannel(item)}
+            >
               <Hash size={14} /> {item.name}
             </button>
           ))}
@@ -720,66 +804,187 @@ function Workspace() {
           <Plus size={14} /> Add a channel
         </button>
         <p className="section-label">OTHERS</p>
-        <button className="support"><Headphones size={15} /> Support</button>
+        <button className="support">
+          <Headphones size={15} /> Support
+        </button>
         <ProfileMenu user={user} navigate={(path) => navigate(path)} />
       </aside>
       <section className="channel-view">
         <header className="channel-header">
-          <div><Hash size={15} /><strong>{channelState === "loading" ? "Loading…" : (channel?.name ?? "Channel")}</strong></div>
+          <div>
+            <Hash size={15} />
+            <strong>
+              {channelState === "loading"
+                ? "Loading…"
+                : (channel?.name ?? "Channel")}
+            </strong>
+          </div>
           {channel?.description && <span>{channel.description}</span>}
         </header>
         <div className="message-area">
           {channelState === "loading" ? (
-            <div className="channel-status"><LoaderCircle size={40} className="spinner" /><p>Loading messages…</p></div>
+            <div className="channel-status">
+              <LoaderCircle size={40} className="spinner" />
+              <p>Loading messages…</p>
+            </div>
           ) : channelState === "error" ? (
             <div className="channel-status">
-              <div className="error-banner"><AlertCircle size={20} /><span>Couldn&apos;t load this channel. Check your connection and try again.</span></div>
-              <button className="retry-button" onClick={loadChannel}>Retry</button>
+              <div className="error-banner">
+                <AlertCircle size={20} />
+                <span>
+                  Couldn&apos;t load this channel. Check your connection and try
+                  again.
+                </span>
+              </div>
+              <button className="retry-button" onClick={loadChannel}>
+                Retry
+              </button>
             </div>
           ) : visibleMessages.length === 0 && !sending ? (
             <div className="empty-state">
-              <div className="empty-mark"><span /><span /><span /></div>
-              <h1>{channel?.name === "general" ? <>Everyone starts in <b># general</b></> : <>Welcome to <b># {channel?.name}</b></>}</h1>
-              <p>{channel?.description || (channel?.name === "general" ? "Share general information with your team here" : "This is a dedicated space for your team")}</p>
+              <div className="empty-mark">
+                <span />
+                <span />
+                <span />
+              </div>
+              <h1>
+                {channel?.name === "general" ? (
+                  <>
+                    Everyone starts in <b># general</b>
+                  </>
+                ) : (
+                  <>
+                    Welcome to <b># {channel?.name}</b>
+                  </>
+                )}
+              </h1>
+              <p>
+                {channel?.description ||
+                  (channel?.name === "general"
+                    ? "Share general information with your team here"
+                    : "This is a dedicated space for your team")}
+              </p>
             </div>
           ) : (
             <div className="message-list">
               {visibleMessages.map((message) => {
                 const own = message.authorId === user?.id;
                 return (
-                  <article key={message.id} className={own ? "own-message" : "other-message"}>
-                    {!own && <span className="message-avatar" aria-hidden="true" />}
+                  <article
+                    key={message.id}
+                    className={own ? "own-message" : "other-message"}
+                  >
+                    {!own && (
+                      <span className="message-avatar" aria-hidden="true" />
+                    )}
                     <div className="bubble-column">
-                      {!own && <header><strong>{message.author}</strong><time>{message.time}</time></header>}
+                      {!own && (
+                        <header>
+                          <strong>{message.author}</strong>
+                          <time>{message.time}</time>
+                        </header>
+                      )}
                       <p>{message.body}</p>
                       {own && <time>{message.time}</time>}
                     </div>
                   </article>
                 );
               })}
-              {sending && draft.trim() && <article className="own-message pending-message"><div className="bubble-column"><p>{draft.trim()}</p><time>Sending…</time></div></article>}
+              {sending && draft.trim() && (
+                <article className="own-message pending-message">
+                  <div className="bubble-column">
+                    <p>{draft.trim()}</p>
+                    <time>Sending…</time>
+                  </div>
+                </article>
+              )}
             </div>
           )}
         </div>
         <form className="composer" onSubmit={sendMessage}>
           <div>
-            <input disabled={channelState !== "ready" || sending} value={draft} onChange={(event) => setDraft(event.target.value)} placeholder={`Message #${channel?.name ?? "channel"}`} aria-label={`Message ${channel?.name ?? "channel"}`} />
-            <button type="submit" aria-label="Send message" disabled={!draft.trim() || sending}>
-              {sending ? <LoaderCircle size={17} className="spinner" /> : <Send size={17} fill="currentColor" />}
+            <input
+              disabled={channelState !== "ready" || sending}
+              value={draft}
+              onChange={(event) => setDraft(event.target.value)}
+              placeholder={`Message #${channel?.name ?? "channel"}`}
+              aria-label={`Message ${channel?.name ?? "channel"}`}
+            />
+            <button
+              type="submit"
+              aria-label="Send message"
+              disabled={!draft.trim() || sending}
+            >
+              {sending ? (
+                <LoaderCircle size={17} className="spinner" />
+              ) : (
+                <Send size={17} fill="currentColor" />
+              )}
             </button>
           </div>
         </form>
       </section>
       {channelModal && (
-        <div className="modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setChannelModal(false); }}>
-          <form className="workspace-modal" role="dialog" aria-modal="true" aria-labelledby="channel-modal-title" onSubmit={createChannel}>
+        <div
+          className="modal-backdrop"
+          role="presentation"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) setChannelModal(false);
+          }}
+        >
+          <form
+            className="workspace-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="channel-modal-title"
+            onSubmit={createChannel}
+          >
             <h2 id="channel-modal-title">Create a channel</h2>
-            <p>Give conversations a focused place inside {workspace?.name ?? "this workspace"}.</p>
-            {modalError && <div className="error-banner" role="alert"><AlertCircle size={20} /><span>{modalError}</span></div>}
-            <label><span>Channel name</span><input required autoFocus minLength={2} maxLength={64} value={channelName} onChange={(event) => setChannelName(event.target.value)} placeholder="Product Design" /></label>
-            <label><span>Description (optional)</span><input maxLength={280} value={channelDescription} onChange={(event) => setChannelDescription(event.target.value)} placeholder="What this channel is for" /></label>
-            <button className="primary-button" type="submit" disabled={creatingChannel}>{creatingChannel ? "Creating…" : "Create channel"}</button>
-            <button className="modal-back" type="button" onClick={() => setChannelModal(false)}>← Back</button>
+            <p>
+              Give conversations a focused place inside{" "}
+              {workspace?.name ?? "this workspace"}.
+            </p>
+            {modalError && (
+              <div className="error-banner" role="alert">
+                <AlertCircle size={20} />
+                <span>{modalError}</span>
+              </div>
+            )}
+            <label>
+              <span>Channel name</span>
+              <input
+                required
+                autoFocus
+                minLength={2}
+                maxLength={64}
+                value={channelName}
+                onChange={(event) => setChannelName(event.target.value)}
+                placeholder="Product Design"
+              />
+            </label>
+            <label>
+              <span>Description (optional)</span>
+              <input
+                maxLength={280}
+                value={channelDescription}
+                onChange={(event) => setChannelDescription(event.target.value)}
+                placeholder="What this channel is for"
+              />
+            </label>
+            <button
+              className="primary-button"
+              type="submit"
+              disabled={creatingChannel}
+            >
+              {creatingChannel ? "Creating…" : "Create channel"}
+            </button>
+            <button
+              className="modal-back"
+              type="button"
+              onClick={() => setChannelModal(false)}
+            >
+              ← Back
+            </button>
           </form>
         </div>
       )}
@@ -792,13 +997,18 @@ function SettingsScreen() {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    huddleApi.getProfile().then(setUser).finally(() => setLoading(false));
+    huddleApi
+      .getProfile()
+      .then(setUser)
+      .finally(() => setLoading(false));
   }, []);
 
   return (
     <main className="settings-screen">
       <header>
-        <button onClick={() => navigate(-1)} aria-label="Go back"><ArrowLeft size={19} /></button>
+        <button onClick={() => navigate(-1)} aria-label="Go back">
+          <ArrowLeft size={19} />
+        </button>
         <img src="/figma/huddle-logo.png" alt="Huddle" />
       </header>
       <section className="settings-card">
@@ -807,16 +1017,31 @@ function SettingsScreen() {
           <h1>Settings</h1>
           <p>Your account details are managed by your Huddle profile.</p>
         </div>
-        <label><span>Name</span><input readOnly value={loading ? "Loading…" : (user?.name ?? "")} /></label>
-        <label><span>Email</span><input readOnly value={loading ? "Loading…" : (user?.email ?? "")} /></label>
-        <button className="secondary-button" onClick={() => navigate("/workspaces")}>Back to huddles</button>
+        <label>
+          <span>Name</span>
+          <input readOnly value={loading ? "Loading…" : (user?.name ?? "")} />
+        </label>
+        <label>
+          <span>Email</span>
+          <input readOnly value={loading ? "Loading…" : (user?.email ?? "")} />
+        </label>
+        <button
+          className="secondary-button"
+          onClick={() => navigate("/workspaces")}
+        >
+          Back to huddles
+        </button>
       </section>
     </main>
   );
 }
 
 function ProtectedRoute({ children }: { children: React.ReactNode }) {
-  return huddleApi.isAuthenticated() ? children : <Navigate to="/login" replace />;
+  return huddleApi.isAuthenticated() ? (
+    children
+  ) : (
+    <Navigate to="/login" replace />
+  );
 }
 
 export default function App() {
@@ -825,13 +1050,50 @@ export default function App() {
   return (
     <Routes>
       <Route path="/" element={<Welcome navigate={go} />} />
-      <Route path="/signup" element={<AuthScreen mode="signup" navigate={go} />} />
+      <Route
+        path="/signup"
+        element={<AuthScreen mode="signup" navigate={go} />}
+      />
       <Route path="/signup/success" element={<SignupSuccess navigate={go} />} />
-      <Route path="/login" element={<AuthScreen mode="login" navigate={go} />} />
-      <Route path="/workspaces" element={<ProtectedRoute><HuddleHome navigate={go} openWorkspace={(id) => navigate(`/workspaces/${id}`)} /></ProtectedRoute>} />
-      <Route path="/workspaces/:workspaceId" element={<ProtectedRoute><Workspace /></ProtectedRoute>} />
-      <Route path="/workspaces/:workspaceId/channels/:channelId" element={<ProtectedRoute><Workspace /></ProtectedRoute>} />
-      <Route path="/settings" element={<ProtectedRoute><SettingsScreen /></ProtectedRoute>} />
+      <Route
+        path="/login"
+        element={<AuthScreen mode="login" navigate={go} />}
+      />
+      <Route
+        path="/workspaces"
+        element={
+          <ProtectedRoute>
+            <HuddleHome
+              navigate={go}
+              openWorkspace={(id) => navigate(`/workspaces/${id}`)}
+            />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/workspaces/:workspaceId"
+        element={
+          <ProtectedRoute>
+            <Workspace />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/workspaces/:workspaceId/channels/:channelId"
+        element={
+          <ProtectedRoute>
+            <Workspace />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/settings"
+        element={
+          <ProtectedRoute>
+            <SettingsScreen />
+          </ProtectedRoute>
+        }
+      />
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
   );

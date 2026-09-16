@@ -8,7 +8,11 @@ const TOKEN_KEY = "huddle_access_token";
 const USER_KEY = "huddle_user";
 
 export type User = { id: number; name: string; email: string };
-export type Workspace = { id: number; name: string };
+export type Workspace = {
+  id: number;
+  name: string;
+  inviteId: string;
+};
 export type Channel = {
   id: number;
   name: string;
@@ -153,7 +157,8 @@ export const huddleApi = {
   },
 
   getCurrentUser(): User | null {
-    const raw = localStorage.getItem(USER_KEY) ?? sessionStorage.getItem(USER_KEY);
+    const raw =
+      localStorage.getItem(USER_KEY) ?? sessionStorage.getItem(USER_KEY);
     if (!raw) return null;
     try {
       return JSON.parse(raw) as User;
@@ -174,9 +179,16 @@ export const huddleApi = {
     return response.data;
   },
 
-  async joinWorkspace(workspaceId: number) {
-    await request(`/workspaces/${workspaceId}/join`, { method: "POST" });
-    return workspaceId;
+  async joinWorkspace(inviteId: string) {
+    const response = await request<{
+      alreadyMember?: boolean;
+      workspaceId?: number;
+      workspace?: Workspace;
+      membership?: { workspaceId?: number };
+    }>(`/workspaces/${encodeURIComponent(inviteId)}/join`, {
+      method: "POST",
+    });
+    return response.data;
   },
 
   async listChannels(workspaceId: number) {
@@ -186,11 +198,7 @@ export const huddleApi = {
     return response.data;
   },
 
-  async createChannel(
-    workspaceId: number,
-    name: string,
-    description?: string,
-  ) {
+  async createChannel(workspaceId: number, name: string, description?: string) {
     const response = await request<Channel>(
       `/workspaces/${workspaceId}/channels`,
       {
